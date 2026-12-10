@@ -420,14 +420,8 @@ function limpiarNombreArchivo(nombre) {
       }
       const episodesArray = Array.from(episodesMap.values());
       const nombreArchivo = limpiarNombreArchivo(`${serie} ${temporada} ${idioma}`);
-      // Usamos JSON.stringify para el array, pero luego reemplazamos las comillas dobles escapadas por comillas simples
-      // para que los iframes no tengan escapes.
       let episodesJSON = JSON.stringify(episodesArray, null, 2);
-      // Reemplazamos todas las \" por ' (comilla simple) dentro de los valores.
-      // Esto es seguro porque los iframes no tienen comillas simples.
       episodesJSON = episodesJSON.replace(/\\"/g, "'");
-      // Pero cuidado: esto también reemplazaría las comillas dobles escapadas en las claves, pero las claves son strings con comillas dobles, y al hacer JSON.stringify, las claves también tienen comillas dobles, pero no están escapadas. Así que solo afecta a los valores.
-      // Además, necesitamos que las claves sigan con comillas dobles. No afecta.
 
       const html = `<!DOCTYPE html>
 <html lang="es">
@@ -575,7 +569,41 @@ function limpiarNombreArchivo(nombre) {
 
   function changeVideo(platform) {
     currentPlatform = platform;
-    document.getElementById('videoContainer').innerHTML = episodes[currentEpisode].embeds[platform];
+    const container = document.getElementById('videoContainer');
+
+    // 1. Cortar inmediatamente cualquier stream activo anterior (clave para Railway/Telegram)
+    const iframeAnterior = container.querySelector('iframe');
+    if (iframeAnterior) {
+      iframeAnterior.src = 'about:blank';
+    }
+    container.innerHTML = '';
+
+    const embed = episodes[currentEpisode]?.embeds?.[platform];
+    if (!embed) {
+      renderPlatformDropdown();
+      return;
+    }
+
+    // 2. Manejo optimizado para Telegram / FileToLink (Railway)
+    if (platform.toLowerCase().includes('telegram') || embed.includes('railway.app')) {
+      const matchSrc = embed.match(/src=["']([^"']+)["']/i);
+      let urlBase = matchSrc ? matchSrc[1] : embed.trim();
+
+      const separador = urlBase.includes('?') ? '&' : '?';
+      const urlLimpia = \`\${urlBase}\${separador}v=\${Date.now()}\`;
+
+      const iframe = document.createElement('iframe');
+      iframe.src = urlLimpia;
+      iframe.style.width = '100%';
+      iframe.style.height = '100%';
+      iframe.style.border = 'none';
+      iframe.setAttribute('allow', 'autoplay; picture-in-picture; fullscreen');
+      iframe.setAttribute('allowfullscreen', '');
+      container.appendChild(iframe);
+    } else {
+      container.innerHTML = embed;
+    }
+
     renderPlatformDropdown();
   }
 
@@ -680,7 +708,6 @@ document.addEventListener("keydown", function (event) {
       // Generamos el objeto embedMap con comillas simples
       const embedMapStr = platforms.map(key => {
         const value = embedMap[key];
-        // Escapar comillas simples dentro del valor (si las hubiera)
         const escapedValue = value.replace(/'/g, "\\'");
         return `  "${key}": '${escapedValue}'`;
       }).join(',\n');
@@ -791,7 +818,37 @@ ${embedMapStr}
 
   function changeVideo(platform) {
     currentPlatform = platform;
-    document.getElementById('videoContainer').innerHTML = embedMap[platform];
+    const container = document.getElementById('videoContainer');
+
+    // 1. Cortar inmediatamente cualquier stream activo anterior (clave para Railway/Telegram)
+    const iframeAnterior = container.querySelector('iframe');
+    if (iframeAnterior) {
+      iframeAnterior.src = 'about:blank';
+    }
+    container.innerHTML = '';
+
+    const embed = embedMap[platform];
+
+    // 2. Manejo optimizado para Telegram / FileToLink (Railway)
+    if (embed && (platform.toLowerCase().includes('telegram') || embed.includes('railway.app'))) {
+      const matchSrc = embed.match(/src=["']([^"']+)["']/i);
+      let urlBase = matchSrc ? matchSrc[1] : embed.trim();
+
+      const separador = urlBase.includes('?') ? '&' : '?';
+      const urlLimpia = \`\${urlBase}\${separador}v=\${Date.now()}\`;
+
+      const iframe = document.createElement('iframe');
+      iframe.src = urlLimpia;
+      iframe.style.width = '100%';
+      iframe.style.height = '100%';
+      iframe.style.border = 'none';
+      iframe.setAttribute('allow', 'autoplay; picture-in-picture; fullscreen');
+      iframe.setAttribute('allowfullscreen', '');
+      container.appendChild(iframe);
+    } else if (embed) {
+      container.innerHTML = embed;
+    }
+
     const items = document.querySelectorAll('.dropdown-item');
     items.forEach(item => {
       const label = item.querySelector('span').textContent;

@@ -208,13 +208,23 @@ async function cargarEpisodios(tipo) {
         }
 
         const esJumpshare = (tipo === 'iframe' && servidor && servidor.toLowerCase().includes('jumpshare'));
+        const esTelegram = (servidor && servidor.toLowerCase().includes('telegram'));
 
         tbody.innerHTML = episodios.map(ep => {
             // 🔑 Acepta: iframe (SQL Server), URL (SQL Server mayúsculas), url (minúsculas)
             let contenido = ep.iframe || ep.URL || ep.url || 'N/A';
-            if (esJumpshare && contenido && contenido.includes('<iframe')) {
+
+            // Si es Telegram o apunta a Railway, escapamos el HTML para mostrarlo como texto (evita 24+ streams simultáneos)
+            if (contenido !== 'N/A' && (esTelegram || contenido.includes('railway.app'))) {
+                const textoEscapado = contenido
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;');
+                contenido = `<code style="word-break:break-all; font-size:0.85rem; color:#0f172a;">${textoEscapado}</code>`;
+            } else if (esJumpshare && contenido && contenido.includes('<iframe')) {
                 contenido = `<div class="iframe-wrapper">${contenido}</div>`;
             }
+
             return `
                 <tr>
                     <td class="checkbox-cell"><input type="checkbox" value="${ep.episodio}" class="episodio-checkbox-${tipo}"></td>

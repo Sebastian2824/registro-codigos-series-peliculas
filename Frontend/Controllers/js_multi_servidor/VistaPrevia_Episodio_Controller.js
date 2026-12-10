@@ -80,6 +80,10 @@ console.log(`🔌 Backend SQL Server: (${IS_LOCAL ? 'LOCAL' : 'PRODUCCIÓN'})`);
     }
 
     function showPlaceholder(message = 'Selecciona un episodio para ver el video', icon = 'fa-film') {
+      const iframeAnterior = reproductor.querySelector('iframe');
+      if (iframeAnterior) {
+        iframeAnterior.src = 'about:blank';
+      }
       reproductor.innerHTML = `
         <div class="placeholder">
           <i class="fas ${icon}"></i>
@@ -107,8 +111,15 @@ console.log(`🔌 Backend SQL Server: (${IS_LOCAL ? 'LOCAL' : 'PRODUCCIÓN'})`);
     }
 
     function renderIframe(iframeContent, servidor) {
+      // 1. Cortar inmediatamente cualquier stream activo anterior (clave para Railway/Telegram)
+      const iframeAnterior = reproductor.querySelector('iframe');
+      if (iframeAnterior) {
+        iframeAnterior.src = 'about:blank';
+      }
       reproductor.innerHTML = '';
+
       const isJumpshare = servidor && servidor.toLowerCase().includes('jumpshare');
+      const isTelegram = (servidor && servidor.toLowerCase().includes('telegram')) || (iframeContent && iframeContent.includes('railway.app'));
 
       if (isJumpshare) {
         const container = document.createElement('div');
@@ -127,6 +138,23 @@ console.log(`🔌 Backend SQL Server: (${IS_LOCAL ? 'LOCAL' : 'PRODUCCIÓN'})`);
         }
         container.innerHTML = modified;
         reproductor.appendChild(container);
+      } else if (isTelegram) {
+        // 2. Manejo optimizado para Telegram / FileToLink (Railway)
+        const matchSrc = iframeContent.match(/src=["']([^"']+)["']/i);
+        let urlBase = matchSrc ? matchSrc[1] : iframeContent.trim();
+
+        const separador = urlBase.includes('?') ? '&' : '?';
+        const urlLimpia = `${urlBase}${separador}v=${Date.now()}`;
+
+        const iframe = document.createElement('iframe');
+        iframe.src = urlLimpia;
+        iframe.style.width = '100%';
+        iframe.style.minHeight = '340px';
+        iframe.style.border = 'none';
+        iframe.style.borderRadius = '12px';
+        iframe.setAttribute('allow', 'autoplay; picture-in-picture; fullscreen');
+        iframe.setAttribute('allowfullscreen', '');
+        reproductor.appendChild(iframe);
       } else {
         reproductor.innerHTML = iframeContent;
         // Asegurar que los iframes tengan estilos básicos
