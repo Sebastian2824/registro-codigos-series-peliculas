@@ -591,7 +591,12 @@
     <!-- Encabezado -->
     <div class="header">
       <h1><i class="fas fa-trash-alt"></i> Sistema de Eliminación</h1>
-      <span class="badge"><i class="fas fa-database"></i> Firebase</span>
+      <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+        <button class="btn btn-universal" onclick="abrirModalUniversal()">
+          <i class="fas fa-globe"></i> Eliminar Servidor Universal
+        </button>
+        <span class="badge"><i class="fas fa-database"></i> Firebase</span>
+      </div>
     </div>
 
     <!-- Navegación entre interfaces -->
@@ -734,7 +739,6 @@
       <div class="action-buttons">
         <button class="btn btn-danger" onclick="eliminarSeleccionados('original')"><i class="fas fa-trash-alt"></i> Eliminar seleccionados</button>
         <button class="btn btn-warning" onclick="eliminarServidorCompleto('original')"><i class="fas fa-exclamation-triangle"></i> Eliminar servidor completo</button>
-        <button class="btn btn-universal" onclick="abrirModalUniversal()"><i class="fas fa-globe"></i> Eliminar Servidor Universal</button>
         <button class="btn btn-info" onclick="recargarEpisodios('original')"><i class="fas fa-sync-alt"></i> Recargar</button>
       </div>
     </div>

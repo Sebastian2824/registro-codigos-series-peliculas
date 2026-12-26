@@ -316,6 +316,106 @@ const API_URL = ENV.CLOUDFLARE_API_KEY_URL;
       }
     }
 
+    // ========== ELIMINACIÓN UNIVERSAL DE SERVIDOR (CLOUDFLARE D1) ==========
+async function cargarServidoresGlobales() {
+  const select = document.getElementById('universal-servidor');
+  const status = document.getElementById('universal-status');
+  select.innerHTML = '<option value="">Cargando servidores...</option>';
+  select.disabled = true;
+  status.classList.add('visible');
+  status.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Consultando servidores únicos en las 4 tablas...';
+
+  try {
+    const response = await fetch(`${API_URL}/servidores-globales`);
+    const servidores = await response.json();
+
+    if (!response.ok) throw new Error(servidores.error || 'Error obteniendo servidores');
+
+    if (!Array.isArray(servidores) || servidores.length === 0) {
+      select.innerHTML = '<option value="">No se encontraron servidores</option>';
+      status.innerHTML = 'No hay servidores registrados en las tablas.';
+      return;
+    }
+
+    select.innerHTML = '<option value="">Seleccionar servidor...</option>';
+    servidores.forEach(serv => {
+      const opt = document.createElement('option');
+      opt.value = serv;
+      opt.textContent = serv;
+      select.appendChild(opt);
+    });
+    select.disabled = false;
+    status.innerHTML = `<i class="fas fa-check-circle" style="color:#34a853;"></i> ${servidores.length} servidor(es) único(s) encontrados.`;
+  } catch (error) {
+    console.error(error);
+    select.innerHTML = '<option value="">Error al cargar</option>';
+    status.innerHTML = `<span style="color:#dc2626;">Error: ${error.message}</span>`;
+  }
+}
+
+function abrirModalUniversal() {
+  document.getElementById('modal-universal').classList.add('open');
+  cargarServidoresGlobales();
+}
+
+function cerrarModalUniversal() {
+  document.getElementById('modal-universal').classList.remove('open');
+}
+
+async function ejecutarEliminacionUniversal() {
+  const servidorObjetivo = document.getElementById('universal-servidor').value;
+  const checks = document.querySelectorAll('.univ-col-check:checked');
+  const colecciones = Array.from(checks).map(c => c.value);
+  const status = document.getElementById('universal-status');
+  const btn = document.getElementById('btn-ejecutar-universal');
+
+  if (!servidorObjetivo) {
+    showMessage('Selecciona un servidor para eliminar', 'error');
+    return;
+  }
+  if (colecciones.length === 0) {
+    showMessage('Marca al menos una tabla', 'error');
+    return;
+  }
+
+  const nombres = colecciones.join(', ').toUpperCase();
+  if (!confirm(`⚠️ ELIMINACIÓN UNIVERSAL\n\nSe eliminará el servidor "${servidorObjetivo}" y TODOS sus episodios/iframes/URLs de TODAS las series en:\n${nombres}\n\nEsta acción es irreversible. ¿Continuar?`)) {
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Eliminando...';
+  status.classList.add('visible');
+  status.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Eliminando registros en Cloudflare D1...';
+
+  try {
+    const response = await fetch(`${API_URL}/eliminar-servidor-universal`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ servidor: servidorObjetivo, colecciones })
+    });
+
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Error en la eliminación universal');
+
+    const detalle = (data.resumen || [])
+      .map(r => `<strong>${r.tipo.toUpperCase()}</strong>: ${r.eliminados} registro(s)`)
+      .join('<br>');
+
+    status.innerHTML = `✅ Eliminación completada para <strong>${servidorObjetivo}</strong>:<br>${detalle}`;
+    showMessage(data.message, 'success');
+
+    await cargarServidoresGlobales();
+  } catch (error) {
+    console.error(error);
+    status.innerHTML = `<span style="color:#dc2626;">Error: ${error.message}</span>`;
+    showMessage(`Error en eliminación universal: ${error.message}`, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fas fa-trash-alt"></i> Eliminar de todas las series';
+  }
+}
+
     // Cambio de pestaña
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -345,5 +445,8 @@ Object.assign(window, {
   cargarEpisodios,
   seleccionarTodos,
   eliminarSeleccionados,
+  abrirModalUniversal,
+  cerrarModalUniversal,
+  ejecutarEliminacionUniversal,
   eliminarServidorCompleto
 });
