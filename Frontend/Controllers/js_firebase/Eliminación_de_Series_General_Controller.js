@@ -343,6 +343,166 @@ import { ENV } from '../../Config/config.js';
       }
     }
 
+    // ========== ELIMINACIÓN UNIVERSAL DE SERVIDOR ==========
+    async function cargarServidoresGlobales() {
+      const select = document.getElementById('universal-servidor');
+      const status = document.getElementById('universal-status');
+      select.innerHTML = '<option value="">Escaneando servidores...</option>';
+      select.disabled = true;
+      status.classList.add('visible');
+      status.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Buscando todos los servidores en las 4 colecciones...';
+
+      try {
+        const servidoresSet = new Set();
+
+        for (const tipo of Object.keys(collections)) {
+          const colName = collections[tipo].name;
+          const seriesSnap = await db.collection(colName).get();
+
+          const promesasSeries = seriesSnap.docs.map(async (serieDoc) => {
+            const tempSnap = await serieDoc.ref.collection('Temporadas').get();
+            const promesasTemp = tempSnap.docs.map(async (tempDoc) => {
+              const idiSnap = await tempDoc.ref.collection('Idiomas').get();
+              const promesasIdi = idiSnap.docs.map(async (idiDoc) => {
+                const servSnap = await idiDoc.ref.collection('Servidores').get();
+                servSnap.forEach(servDoc => servidoresSet.add(servDoc.id));
+              });
+              await Promise.all(promesasIdi);
+            });
+            await Promise.all(promesasTemp);
+          });
+          await Promise.all(promesasSeries);
+        }
+
+        const servidores = Array.from(servidoresSet).sort((a, b) => a.localeCompare(b));
+        if (servidores.length === 0) {
+          select.innerHTML = '<option value="">No se encontraron servidores</option>';
+          status.innerHTML = 'No hay servidores registrados en las colecciones.';
+          return;
+        }
+
+        select.innerHTML = '<option value="">Seleccionar servidor...</option>';
+        servidores.forEach(serv => {
+          const opt = document.createElement('option');
+          opt.value = serv;
+          opt.textContent = serv;
+          select.appendChild(opt);
+        });
+        select.disabled = false;
+        status.innerHTML = `<i class="fas fa-check-circle" style="color:#34a853;"></i> ${servidores.length} servidor(es) único(s) encontrados en las 4 colecciones.`;
+      } catch (error) {
+        console.error(error);
+        select.innerHTML = '<option value="">Error al cargar</option>';
+        status.innerHTML = `<span style="color:#dc2626;">Error escaneando servidores: ${escapeHtml(error.message)}</span>`;
+      }
+    }
+
+    function abrirModalUniversal() {
+      document.getElementById('modal-universal').classList.add('open');
+      cargarServidoresGlobales();
+    }
+
+    function cerrarModalUniversal() {
+      document.getElementById('modal-universal').classList.remove('open');
+    }
+
+    async function borrarEnLotes(refs, chunkSize = 450) {
+      for (let i = 0; i < refs.length; i += chunkSize) {
+        const batch = db.batch();
+        refs.slice(i, i + chunkSize).forEach(ref => batch.delete(ref));
+        await batch.commit();
+      }
+    }
+
+    async function ejecutarEliminacionUniversal() {
+      const servidorObjetivo = document.getElementById('universal-servidor').value;
+      const checks = document.querySelectorAll('.univ-col-check:checked');
+      const coleccionesElegidas = Array.from(checks).map(c => c.value);
+      const status = document.getElementById('universal-status');
+      const btn = document.getElementById('btn-ejecutar-universal');
+
+      if (!servidorObjetivo) {
+        showMessage('Selecciona un servidor para eliminar', 'error');
+        return;
+      }
+      if (coleccionesElegidas.length === 0) {
+        showMessage('Marca al menos una colección', 'error');
+        return;
+      }
+
+      const nombresCols = coleccionesElegidas.join(', ').toUpperCase();
+      if (!confirm(`⚠️ ELIMINACIÓN UNIVERSAL\n\nSe eliminará el servidor "${servidorObjetivo}" y TODOS sus episodios/iframes/URLs de TODAS las series en:\n${nombresCols}\n\nEsta acción es irreversible. ¿Continuar?`)) {
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Eliminando...';
+      status.classList.add('visible');
+      status.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Recopilando documentos a eliminar...';
+
+      let totalEpisodios = 0;
+      let totalServidores = 0;
+      const resumen = [];
+
+      try {
+        for (const tipo of coleccionesElegidas) {
+          const colName = collections[tipo].name;
+          const refsAEliminar = [];
+          let epCol = 0;
+          let servCol = 0;
+
+          const seriesSnap = await db.collection(colName).get();
+          const promesasSeries = seriesSnap.docs.map(async (serieDoc) => {
+            const tempSnap = await serieDoc.ref.collection('Temporadas').get();
+            const promesasTemp = tempSnap.docs.map(async (tempDoc) => {
+              const idiSnap = await tempDoc.ref.collection('Idiomas').get();
+              const promesasIdi = idiSnap.docs.map(async (idiDoc) => {
+                const servRef = idiDoc.ref.collection('Servidores').doc(servidorObjetivo);
+                const servDoc = await servRef.get();
+                if (!servDoc.exists) return;
+
+                const epSnap = await servRef.collection('Episodios').get();
+                epSnap.forEach(ep => refsAEliminar.push(ep.ref));
+                refsAEliminar.push(servRef);
+
+                epCol += epSnap.size;
+                servCol++;
+              });
+              await Promise.all(promesasIdi);
+            });
+            await Promise.all(promesasTemp);
+          });
+          await Promise.all(promesasSeries);
+
+          if (refsAEliminar.length > 0) {
+            await borrarEnLotes(refsAEliminar, 450);
+          }
+
+          totalEpisodios += epCol;
+          totalServidores += servCol;
+          resumen.push(`<strong>${tipo.toUpperCase()}</strong>: ${servCol} servidor(es), ${epCol} episodio(s)`);
+        }
+
+        status.innerHTML = `✅ Eliminación completada para <strong>${escapeHtml(servidorObjetivo)}</strong>:<br>${resumen.join('<br>')}`;
+        showMessage(`✅ Servidor "${servidorObjetivo}" eliminado universalmente (${totalServidores} instancias, ${totalEpisodios} episodios)`, 'success');
+
+        // Refrescar el selector de servidores globales
+        await cargarServidoresGlobales();
+      } catch (error) {
+        console.error(error);
+        status.innerHTML = `<span style="color:#dc2626;">Error durante la eliminación: ${escapeHtml(error.message)}</span>`;
+        showMessage(`Error en eliminación universal: ${error.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-trash-alt"></i> Eliminar de todas las series';
+      }
+    }
+
+    // Exponer funciones del modal al scope global
+    window.abrirModalUniversal = abrirModalUniversal;
+    window.cerrarModalUniversal = cerrarModalUniversal;
+    window.ejecutarEliminacionUniversal = ejecutarEliminacionUniversal;
+
     // ========== EXPONER FUNCIONES GLOBALES ==========
     window.cargarSeries = cargarSeries;
     window.cargarTemporadas = cargarTemporadas;

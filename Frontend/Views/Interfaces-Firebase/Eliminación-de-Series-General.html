@@ -466,6 +466,121 @@
       .action-buttons { flex-direction: column; align-items: stretch; }
       .btn { justify-content: center; }
     }
+
+    /* ============ MODAL ELIMINACIÓN UNIVERSAL ============ */
+    .btn-universal {
+      background: linear-gradient(135deg, #7c3aed, #dc2626);
+      color: white;
+      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+    }
+    .btn-universal:hover {
+      box-shadow: 0 6px 18px rgba(220, 38, 38, 0.3);
+      filter: brightness(1.05);
+    }
+
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-overlay.open {
+      display: flex;
+      animation: fadeUp 0.25s ease;
+    }
+
+    .modal-box {
+      background: #ffffff;
+      border-radius: 24px;
+      width: 100%;
+      max-width: 540px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+      position: relative;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #e9edf4;
+    }
+    .modal-header h2 {
+      font-size: 20px;
+      color: #0b2b5c;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .modal-header h2 i { color: #dc2626; }
+
+    .modal-close {
+      background: #f1f5f9;
+      border: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      font-size: 16px;
+      color: #475569;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .modal-close:hover { background: #e2e8f0; color: #0f172a; }
+
+    .modal-collections {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 14px 0 20px;
+    }
+    .collection-check {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #f8fafc;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+    .collection-check:hover { border-color: #1a73e8; background: #eef4ff; }
+    .collection-check input {
+      width: 18px;
+      height: 18px;
+      accent-color: #dc2626;
+      cursor: pointer;
+    }
+
+    .universal-status {
+      font-size: 13px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      color: #334155;
+      display: none;
+      max-height: 140px;
+      overflow-y: auto;
+    }
+    .universal-status.visible { display: block; }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
   </style>
   <!-- Firebase SDKs -->
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -619,6 +734,7 @@
       <div class="action-buttons">
         <button class="btn btn-danger" onclick="eliminarSeleccionados('original')"><i class="fas fa-trash-alt"></i> Eliminar seleccionados</button>
         <button class="btn btn-warning" onclick="eliminarServidorCompleto('original')"><i class="fas fa-exclamation-triangle"></i> Eliminar servidor completo</button>
+        <button class="btn btn-universal" onclick="abrirModalUniversal()"><i class="fas fa-globe"></i> Eliminar Servidor Universal</button>
         <button class="btn btn-info" onclick="recargarEpisodios('original')"><i class="fas fa-sync-alt"></i> Recargar</button>
       </div>
     </div>
@@ -626,6 +742,60 @@
     <!-- Mensajes -->
     <div id="message" class="message"></div>
   </div>
+
+  <!-- Modal Eliminar Servidor Universal -->
+    <div id="modal-universal" class="modal-overlay" onclick="if(event.target === this) cerrarModalUniversal()">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h2><i class="fas fa-globe"></i> Eliminar Servidor Universal</h2>
+          <button class="modal-close" onclick="cerrarModalUniversal()" title="Cerrar">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+
+        <p style="font-size:13.5px; color:#475569; margin-bottom:16px;">
+          Elimina <strong>de TODAS las series</strong> el servidor seleccionado (y todos sus episodios/iframes/URLs) en las colecciones marcadas.
+        </p>
+
+        <div class="form-group" style="margin-bottom:16px;">
+          <label><i class="fas fa-server"></i> Servidor a eliminar</label>
+          <select id="universal-servidor">
+            <option value="">Cargando servidores...</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label><i class="fas fa-layer-group"></i> Colecciones donde aplicar la eliminación</label>
+          <div class="modal-collections">
+            <label class="collection-check">
+              <input type="checkbox" class="univ-col-check" value="iframe" checked>
+              <span><i class="fas fa-film"></i> Iframe</span>
+            </label>
+            <label class="collection-check">
+              <input type="checkbox" class="univ-col-check" value="enlaces" checked>
+              <span><i class="fas fa-link"></i> Enlaces</span>
+            </label>
+            <label class="collection-check">
+              <input type="checkbox" class="univ-col-check" value="descargas" checked>
+              <span><i class="fas fa-download"></i> Descargas</span>
+            </label>
+            <label class="collection-check">
+              <input type="checkbox" class="univ-col-check" value="original" checked>
+              <span><i class="fas fa-crown"></i> Original</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="universal-status" class="universal-status"></div>
+
+        <div class="modal-footer">
+          <button class="btn" onclick="cerrarModalUniversal()">Cancelar</button>
+          <button class="btn btn-danger" id="btn-ejecutar-universal" onclick="ejecutarEliminacionUniversal()">
+            <i class="fas fa-trash-alt"></i> Eliminar de todas las series
+          </button>
+        </div>
+      </div>
+    </div>
 
   <script type="module" src="../../Config/config.js"></script>
 <script type="module" src="../../Controllers/js_firebase/Eliminación_de_Series_General_Controller.js"></script>
